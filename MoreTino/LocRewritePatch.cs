@@ -7,7 +7,8 @@ using MegaCrit.Sts2.Core.Localization;
 namespace MoreTino;
 
 /// Postfix on LocManager.SetLanguage. When the active language is English, walk
-/// every loaded LocTable and rewrite "tion" -> "tino" / "Tion" -> "Tino" in
+/// every loaded LocTable and rewrite "tion" -> "tino" / "Tion" -> "Tino" /
+/// "TION" -> "TINO" in
 /// every value, mutating the underlying _translations dict in place.
 ///
 /// Mirrors BaseLib.Patches.Localization.ModelLocPatch's reflection trick: the
@@ -73,7 +74,7 @@ internal static class LocManagerSetLanguagePatch
             $"MoreTino: rewrote {totalRewritten}/{totalEntries} loc entries across {tables.Count} tables (eng).");
     }
 
-    /// Rewrites "tion" -> "tino" / "Tion" -> "Tino" only in spans that render
+    /// Rewrites "tion" -> "tino" / "Tion" -> "Tino" / "TION" -> "TINO" only in spans that render
     /// as user-visible English text. Two kinds of context are skipped:
     ///
     /// 1. BBCode tag interiors ("[...]") — tag names and attributes like
@@ -102,7 +103,7 @@ internal static class LocManagerSetLanguagePatch
     /// this guard "additional" -> "additinoal" reads worse than the joke is
     /// worth, and the word appears in a lot of card text.
     ///
-    /// Symmetric reversed rule: "noit" -> "onit" / "Noit" -> "Onit". The
+    /// Symmetric reversed rule: "noit" -> "onit" / "Noit" -> "Onit" / "NOIT" -> "ONIT". The
     /// Reflections event title is "Reflections snoitcelfeR" (intentional
     /// mirror flavor), so without this the forward half rewrites to
     /// "Reflectinos" but the reversed half stays "snoitcelfeR" — visibly
@@ -114,10 +115,8 @@ internal static class LocManagerSetLanguagePatch
     /// this construct; revisit if it shows up.
     internal static string Rewrite(string value)
     {
-        if (value.IndexOf("tion", System.StringComparison.Ordinal) < 0
-            && value.IndexOf("Tion", System.StringComparison.Ordinal) < 0
-            && value.IndexOf("noit", System.StringComparison.Ordinal) < 0
-            && value.IndexOf("Noit", System.StringComparison.Ordinal) < 0)
+        if (value.IndexOf("tion", System.StringComparison.OrdinalIgnoreCase) < 0
+            && value.IndexOf("noit", System.StringComparison.OrdinalIgnoreCase) < 0)
         {
             return value;
         }
@@ -155,25 +154,16 @@ internal static class LocManagerSetLanguagePatch
             bool inLiteralSlot = colonsAtDepth.Count == 0 || colonsAtDepth[^1] >= 2;
             bool plainText = inLiteralSlot && !inBracket;
             if (plainText
-                && (c == 't' || c == 'T')
-                && i + 3 < value.Length
-                && value[i + 1] == 'i'
-                && value[i + 2] == 'o'
-                && value[i + 3] == 'n'
+                && MatchCased(value, i, "tion", out var tionCase)
                 && !IsInsideAdditional(value, i))
             {
-                sb.Append(c == 'T' ? "Tino" : "tino");
+                sb.Append(ApplyCase("tino", tionCase));
                 i += 3; // for-loop increment handles the +4th
                 continue;
             }
-            if (plainText
-                && (c == 'n' || c == 'N')
-                && i + 3 < value.Length
-                && value[i + 1] == 'o'
-                && value[i + 2] == 'i'
-                && value[i + 3] == 't')
+            if (plainText && MatchCased(value, i, "noit", out var noitCase))
             {
-                sb.Append(c == 'N' ? "Onit" : "onit");
+                sb.Append(ApplyCase("onit", noitCase));
                 i += 3;
                 continue;
             }
@@ -181,6 +171,31 @@ internal static class LocManagerSetLanguagePatch
         }
         return sb.ToString();
     }
+
+    private enum WordCase { Lower, Capitalized, Upper }
+
+    /// True when value[start..start+4) is `lower` in one of three casings:
+    /// all lowercase ("tion"), capitalized ("Tion"), or ALL CAPS ("TION", e.g.
+    /// the Battleworn Dummy's "LETHAL HUMILIATION"). Mixed casings like "tIoN"
+    /// don't match and are left alone.
+    private static bool MatchCased(string value, int start, string lower, out WordCase wordCase)
+    {
+        wordCase = WordCase.Lower;
+        if (start + lower.Length > value.Length) return false;
+        string span = value.Substring(start, lower.Length);
+        if (span == lower) return true;
+        string cap = char.ToUpperInvariant(lower[0]) + lower.Substring(1);
+        if (span == cap) { wordCase = WordCase.Capitalized; return true; }
+        if (span == lower.ToUpperInvariant()) { wordCase = WordCase.Upper; return true; }
+        return false;
+    }
+
+    private static string ApplyCase(string lower, WordCase wordCase) => wordCase switch
+    {
+        WordCase.Upper => lower.ToUpperInvariant(),
+        WordCase.Capitalized => char.ToUpperInvariant(lower[0]) + lower.Substring(1),
+        _ => lower,
+    };
 
     /// True when the "tion" starting at tionStart is the middle of "additional"
     /// (or any case-variant). Catches "additional", "Additional", and the
