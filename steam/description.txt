@@ -12,6 +12,7 @@ My Mods
 - ExitToDesktop: https://steamcommunity.com/sharedfiles/filedetails/?id=3748205321 - qol
 - RememberCardSort: https://steamcommunity.com/sharedfiles/filedetails/?id=3748206153 - qol
 - MoreTino: https://steamcommunity.com/sharedfiles/filedetails/?id=3748206477 - memes
+- MerchantUnbound: https://steamcommunity.com/sharedfiles/filedetails/?id=3811520618 - memes
 
 Requirements
 - BaseLib v3.1.0 or later: https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127
